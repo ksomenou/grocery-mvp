@@ -5,6 +5,7 @@ import { unstable_cache } from "next/cache"
 import { ProductCard } from "@/components/product-card"
 import { SearchBox } from "@/components/search-box"
 import { defaultCategoryNames } from "@/lib/default-categories"
+import { catalogProductWhere, findCatalogCategory } from "@/lib/catalog-search"
 import { prisma } from "@/lib/prisma"
 import { createQueryTimer } from "@/lib/query-timing"
 import { storeName } from "@/lib/store"
@@ -64,7 +65,6 @@ const getProductsPageData = unstable_cache(
   async ({ category, max, page, q, sort, stock }: ProductFilters) => {
     const timer = createQueryTimer("products")
     const query = q?.trim()
-    const maxPrice = max ? Number(max) : undefined
     const currentPage = Math.max(1, Number(page) || 1)
     const categories = await timer.run("categories", () =>
       prisma.category.findMany({
@@ -72,27 +72,8 @@ const getProductsPageData = unstable_cache(
         select: { id: true, name: true, slug: true }
       })
     )
-    const selectedCategory = category
-      ? categories.find((item) => {
-        const normalizedCategory = category.toLowerCase().trim()
-        return item.slug.toLowerCase() === normalizedCategory || item.name.toLowerCase() === normalizedCategory
-      })
-      : null
-    const productWhere = {
-      isActive: true,
-      ...(selectedCategory ? { categoryId: selectedCategory.id } : {}),
-      ...(stock === "in" ? { stock: { gt: 0 } } : {}),
-      ...(Number.isFinite(maxPrice) && maxPrice && maxPrice > 0 ? { priceCents: { lte: Math.round(maxPrice * 100) } } : {}),
-      ...(query
-        ? {
-          OR: [
-            { name: { contains: query, mode: "insensitive" as const } },
-            { description: { contains: query, mode: "insensitive" as const } },
-            { category: { name: { contains: query, mode: "insensitive" as const } } }
-          ]
-        }
-        : {})
-    }
+    const selectedCategory = findCatalogCategory(categories, category)
+    const productWhere = catalogProductWhere({ categoryId: selectedCategory?.id, max, query, stock })
     const productOrderBy =
       sort === "price-low"
         ? { priceCents: "asc" as const }
@@ -150,7 +131,7 @@ export default async function ProductsPage({
       <div className="page-title">
         <h1>Groceries</h1>
         <p>Search fresh items, compare stock, and build a local delivery order.</p>
-        <SearchBox />
+        <SearchBox live />
         <div className="mobile-product-toolbar">
           {selectedCategory ? (
             <span className="active-filter-chip">Category: {selectedCategory.name}</span>
