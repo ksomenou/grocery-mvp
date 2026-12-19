@@ -3,7 +3,7 @@
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { FormEvent, useEffect, useMemo, useState } from "react"
+import { FormEvent, useEffect, useState } from "react"
 
 import { formatMoney } from "@/lib/format"
 
@@ -17,52 +17,59 @@ type SearchSuggestion = {
 
 const groupedSuggestionCategories = ["Fruits", "Breakfast", "Drinks", "African Foods"]
 
-export function SearchBox() {
+export function SearchBox({ live = false }: { live?: boolean }) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const searchParamsString = useMemo(() => searchParams.toString(), [searchParams])
-  const [query, setQuery] = useState(searchParams.get("q") ?? "")
-  const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([])
+  const urlQuery = searchParams.get("q") ?? ""
+  const [lastUrlQuery, setLastUrlQuery] = useState(urlQuery)
+  const [query, setQuery] = useState(urlQuery)
+  const [suggestionResult, setSuggestionResult] = useState<{ key: string; items: SearchSuggestion[] } | null>(null)
   const [focused, setFocused] = useState(false)
 
-  useEffect(() => {
-    if (pathname !== "/products") {
-      return
+  // Keep the header and catalog fields in sync when the URL changes.
+  if (lastUrlQuery !== urlQuery) {
+    setLastUrlQuery(urlQuery)
+    setQuery(urlQuery)
+  }
+
+  const params = new URLSearchParams()
+  const catalogSearch = pathname === "/products"
+  if (catalogSearch) {
+    for (const filter of ["category", "max", "stock", "sort"]) {
+      const value = searchParams.get(filter)
+      if (value) params.set(filter, value)
     }
+  }
+  if (query.trim()) params.set("q", query.trim())
+  const resultQuery = params.toString()
+  const resultsHref = resultQuery ? `/products?${resultQuery}` : "/products"
 
-    const timer = window.setTimeout(() => {
-      const params = new URLSearchParams()
-      new URLSearchParams(searchParamsString).forEach((value, key) => {
-        if (key !== "q") {
-          params.set(key, value)
-        }
-      })
-      if (query.trim()) {
-        params.set("q", query.trim())
-      }
-      router.replace(`/products${params.toString() ? `?${params}` : ""}`)
-    }, 180)
+  if (catalogSearch) params.set("scope", "catalog")
+  const suggestionQuery = params.toString()
+  const suggestions = suggestionResult?.key === suggestionQuery ? suggestionResult.items : []
 
+  useEffect(() => {
+    if (!live || !catalogSearch || query.trim() === urlQuery) return
+
+    const timer = window.setTimeout(() => router.replace(resultsHref), 180)
     return () => window.clearTimeout(timer)
-  }, [pathname, query, router, searchParamsString])
+  }, [catalogSearch, live, query, resultsHref, router, urlQuery])
 
   useEffect(() => {
-    if (!query.trim()) {
-      return
-    }
+    if (!query.trim() || !focused) return
 
     const controller = new AbortController()
     const timer = window.setTimeout(async () => {
       try {
-        const response = await fetch(`/api/search/suggestions?q=${encodeURIComponent(query.trim())}`, {
-          signal: controller.signal
-        })
+        const response = await fetch(`/api/search/suggestions?${suggestionQuery}`, { signal: controller.signal })
         const data = await response.json()
-        setSuggestions(Array.isArray(data.suggestions) ? data.suggestions : [])
+        if (!controller.signal.aborted) {
+          setSuggestionResult({ key: suggestionQuery, items: Array.isArray(data.suggestions) ? data.suggestions : [] })
+        }
       } catch {
         if (!controller.signal.aborted) {
-          setSuggestions([])
+          setSuggestionResult({ key: suggestionQuery, items: [] })
         }
       }
     }, 160)
@@ -71,28 +78,11 @@ export function SearchBox() {
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [query])
-
-  function changeQuery(value: string) {
-    setQuery(value)
-
-    if (!value.trim()) {
-      setSuggestions([])
-    }
-  }
+  }, [focused, query, suggestionQuery])
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    const params = new URLSearchParams()
-    new URLSearchParams(searchParamsString).forEach((value, key) => {
-      if (key !== "q") {
-        params.set(key, value)
-      }
-    })
-    if (query.trim()) {
-      params.set("q", query.trim())
-    }
-    router.push(`/products${params.toString() ? `?${params}` : ""}`)
+    router.push(resultsHref)
   }
 
   return (
@@ -102,7 +92,7 @@ export function SearchBox() {
           aria-label="Search groceries"
           className="field"
           onBlur={() => window.setTimeout(() => setFocused(false), 140)}
-          onChange={(event) => changeQuery(event.target.value)}
+          onChange={(event) => setQuery(event.target.value)}
           onFocus={() => setFocused(true)}
           placeholder="Search fruit, bread, pantry..."
           value={query}
@@ -129,7 +119,7 @@ export function SearchBox() {
                 </div>
               )
             }) : (
-              <button onClick={() => router.push(`/products?q=${encodeURIComponent(query.trim())}`)} type="button">
+              <button onClick={() => router.push(resultsHref)} type="button">
                 Search for {query.trim()}
               </button>
             )}

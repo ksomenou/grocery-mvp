@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 
+import { catalogProductWhere, findCatalogCategory } from "@/lib/catalog-search"
 import { discountedPriceCents } from "@/lib/format"
 import { prisma } from "@/lib/prisma"
 
@@ -11,14 +12,23 @@ export async function GET(request: Request) {
     return NextResponse.json({ suggestions: [] })
   }
 
+  const catalogSearch = searchParams.get("scope") === "catalog"
+  const category = catalogSearch ? searchParams.get("category") : null
+  const categories = category
+    ? await prisma.category.findMany({
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, slug: true }
+      })
+    : []
+  const selectedCategory = findCatalogCategory(categories, category)
   const products = await prisma.product.findMany({
-    where: {
-      isActive: true,
-      OR: [
-        { name: { contains: query, mode: "insensitive" } },
-        { category: { name: { contains: query, mode: "insensitive" } } }
-      ]
-    },
+    where: catalogProductWhere({
+      categoryId: selectedCategory?.id,
+      max: catalogSearch ? searchParams.get("max") : null,
+      query,
+      stock: catalogSearch ? searchParams.get("stock") : null,
+      includeDescription: catalogSearch
+    }),
     include: { category: true },
     orderBy: { updatedAt: "desc" },
     take: 6
