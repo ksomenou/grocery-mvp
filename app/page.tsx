@@ -1,20 +1,20 @@
 import Link from "next/link"
-import Image from "next/image"
 import { unstable_cache } from "next/cache"
 import { Prisma } from "@prisma/client"
 
 import { CategoryCarousel } from "@/components/category-carousel"
+import { PromoImage } from "@/components/promo-image"
 import { HomeHeroCarousel } from "@/components/home-hero-carousel"
 import { ProductCard } from "@/components/product-card"
 import { todaysBusinessHours } from "@/lib/business-hours"
 import { defaultCategoryNames } from "@/lib/default-categories"
-import { deliveryStatusForDate } from "@/lib/delivery-status"
 import { prisma } from "@/lib/prisma"
 import { storeName } from "@/lib/store"
 
 export const revalidate = 300
 
 const categoryChips = defaultCategoryNames
+const featuredSlideLimit = 6
 
 const homepageProductSelect = {
   id: true,
@@ -98,12 +98,12 @@ const getHomepageData = unstable_cache(
         },
         orderBy: [{ featuredBanner: "desc" }, { featuredHome: "desc" }, { featuredPopular: "desc" }, { featuredFresh: "desc" }, { updatedAt: "desc" }],
         select: homepageProductSelect,
-        take: 50
+        take: featuredSlideLimit
       })
     ])
 
     const featuredIds = featuredHeroProducts.map((product) => product.id)
-    const remainingHeroSlots = Math.max(0, 50 - featuredHeroProducts.length)
+    const remainingHeroSlots = Math.max(0, featuredSlideLimit - featuredHeroProducts.length)
     const randomHeroIds = remainingHeroSlots > 0
       ? await prisma.$queryRaw<Array<{ id: string }>>(
         Prisma.sql`
@@ -128,12 +128,11 @@ const getHomepageData = unstable_cache(
 
     return { activeProductCount, categories, heroPoolProducts: [...featuredHeroProducts, ...randomHeroProducts], products }
   },
-  ["homepage-products-v3"],
+  ["homepage-products-v4"],
   { revalidate: 300, tags: ["homepage"] }
 )
 
 export default async function HomePage() {
-  const deliveryStatus = deliveryStatusForDate()
   const { categories, activeProductCount, heroPoolProducts, products } = await getHomepageData()
   const fallbackProducts = products.slice(0, 8)
   const freshFeatured = products.filter((product) => product.stock > 0 && product.featuredFresh).slice(0, 8)
@@ -143,7 +142,7 @@ export default async function HomePage() {
   const popularNearYou = popularFeatured.length > 0 ? popularFeatured : fallbackProducts
   const freshToday = freshFeatured.length > 0 ? freshFeatured : fallbackProducts.filter((product) => product.stock > 0)
   const recommended = homeFeatured.length > 0 ? homeFeatured : fallbackProducts
-  const heroProducts = (heroPoolProducts.length > 0 ? heroPoolProducts : fallbackProducts).slice(0, 50).map((product) => ({
+  const heroProducts = heroPoolProducts.map((product) => ({
     id: product.id,
     name: product.name,
     slug: product.slug,
@@ -171,12 +170,12 @@ export default async function HomePage() {
     [...freshToday, ...fallbackProducts].find((product) => {
       const haystack = normalizeCategory(`${product.name} ${product.category.name}`)
       return product.imageUrl !== "/images/placeholder.svg" && /fruit|produce|vegetable|yam|potato|banana|avocado/.test(haystack)
-    })?.imageUrl ?? "/uploads/1779808012256-screenshot-2026-05-26-104430.png"
+    })?.imageUrl ?? ""
   const pantryPromoImage =
     [...weeklyDeals, ...recommended, ...fallbackProducts].find((product) => {
       const haystack = normalizeCategory(`${product.name} ${product.category.name}`)
       return product.imageUrl !== "/images/placeholder.svg" && /pantry|rice|bean|drink|snack|cereal|water|pasta/.test(haystack)
-    })?.imageUrl ?? "/uploads/1779807733805-screenshot-2026-05-26-105942.png"
+    })?.imageUrl ?? ""
   const shelfSections = featuredShelves.map((shelf) => {
     const normalizedTerms = shelf.terms.map(normalizeCategory)
     const category = categories.find((item) =>
@@ -205,7 +204,7 @@ export default async function HomePage() {
           <span className="hero-eyebrow">Fresh African &amp; Caribbean products</span>
           <h1>International groceries delivered to your doorstep</h1>
           <div className="storefront-hero-badges" aria-label="Fulfillment options">
-            <span>Local delivery available</span>
+            <span>Check delivery availability</span>
             <span>Pickup available</span>
           </div>
           <div className="storefront-hours-card" aria-label="Business hours">
@@ -220,17 +219,17 @@ export default async function HomePage() {
           <div className="storefront-market-visual" aria-hidden="true">
             <div className="market-card large">
               <div className="market-card-image relative">
-                <Image alt="" fill priority sizes="180px" src={freshPromoImage} />
+                <PromoImage priority sizes="180px" src={freshPromoImage} fallback="🍎" />
               </div>
             </div>
             <div className="market-card small top">
               <div className="market-card-image relative">
-                <Image alt="" fill sizes="110px" src={pantryPromoImage} />
+                <PromoImage sizes="110px" src={pantryPromoImage} fallback="🍚" />
               </div>
             </div>
             <div className="market-card small bottom">
               <div className="market-card-image relative">
-                <Image alt="" fill sizes="110px" src={heroProducts[0]?.imageUrl ?? freshPromoImage} />
+                <PromoImage sizes="110px" src={heroProducts[0]?.imageUrl ?? freshPromoImage} fallback="🛒" />
               </div>
             </div>
           </div>
@@ -257,7 +256,7 @@ export default async function HomePage() {
             <p>Hand-picked fruits and vegetables.</p>
           </div>
           <div className="promo-image relative" aria-hidden="true">
-            <Image alt="" fill sizes="120px" src={freshPromoImage} />
+            <PromoImage sizes="120px" src={freshPromoImage} fallback="🍎" />
           </div>
         </Link>
         <Link className="promo-card yellow" href="/products?q=snacks">
@@ -267,7 +266,7 @@ export default async function HomePage() {
             <p>Rice, pasta, beans, drinks, and snacks.</p>
           </div>
           <div className="promo-image relative" aria-hidden="true">
-            <Image alt="" fill sizes="120px" src={pantryPromoImage} />
+            <PromoImage sizes="120px" src={pantryPromoImage} fallback="🍚" />
           </div>
         </Link>
       </section>
@@ -293,7 +292,7 @@ export default async function HomePage() {
         <div className="section-head">
           <div>
             <h2>Popular this week</h2>
-            <p>Top picks available nearby with fast delivery.</p>
+            <p>Popular picks for your next grocery order.</p>
           </div>
           <Link className="button secondary" href="/products">View all</Link>
         </div>
@@ -353,7 +352,7 @@ export default async function HomePage() {
       <section className="shell closing-promo-section">
         <div className="closing-promo-card">
           <div>
-            <span>Delivery available · Pickup available</span>
+            <span>Local delivery · Store pickup</span>
             <h2>Fresh international groceries for your home</h2>
             <p>Shop African, Caribbean, and everyday grocery essentials with local delivery and pickup.</p>
             <div className="closing-promo-actions">
@@ -362,7 +361,7 @@ export default async function HomePage() {
             </div>
           </div>
           <div className="closing-promo-image relative" aria-hidden="true">
-            <Image alt="" fill sizes="(min-width: 720px) 220px, 120px" src={pantryPromoImage} />
+            <PromoImage sizes="(min-width: 720px) 220px, 120px" src={pantryPromoImage} fallback="🍚" />
           </div>
         </div>
       </section>
