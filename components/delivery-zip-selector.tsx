@@ -36,7 +36,7 @@ export function DeliveryZipSelector() {
 
   return (
     <label className="zip-selector">
-      <span>{zipCode.length === 5 ? "Delivering to" : "Deliver to"}</span>
+      <span>Delivery ZIP</span>
       <input
         aria-label="Delivery ZIP code"
         inputMode="numeric"
@@ -44,7 +44,7 @@ export function DeliveryZipSelector() {
         placeholder="ZIP"
         value={zipCode}
       />
-      <small>{deliveryAvailabilityMessage(zipCode)}</small>
+      <small aria-live="polite">{deliveryAvailabilityMessage(zipCode)}</small>
     </label>
   )
 }
