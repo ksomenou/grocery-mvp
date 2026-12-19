@@ -6,6 +6,7 @@ import { assertStripeConfigured, calculateCheckout, checkoutSchema, checkoutVali
 import { logError } from "@/lib/log"
 import { createOrderAccessToken } from "@/lib/orders"
 import { prisma } from "@/lib/prisma"
+import { reconcileExpiredCheckoutReservations } from "@/lib/checkout-reservations"
 import { getStripe } from "@/lib/stripe"
 
 const submitCheckoutSchema = checkoutSchema.extend({
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
   try {
     assertStripeConfigured()
     const { paymentIntentId, ...checkoutInput } = parsed.data
-    const checkout = await calculateCheckout(checkoutInput)
+    await reconcileExpiredCheckoutReservations()
     const currentUser = await getCurrentUser()
     const stripe = getStripe()
     const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId)
@@ -37,22 +38,36 @@ export async function POST(request: Request) {
       throw new Error("Payment is no longer ready. Please refresh checkout and try again.")
     }
 
-    if (paymentIntent.metadata?.orderId) {
-      const existingOrder = await prisma.order.findUnique({
-        where: { id: paymentIntent.metadata.orderId },
-        select: { accessToken: true, id: true }
+    const order = await prisma.$transaction(async (tx) => {
+      // Serialize retries for one intent before creating an order or reserving stock.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${paymentIntentId}))`
+      const existing = await tx.order.findFirst({
+        where: { stripePaymentIntentId: paymentIntentId },
+        orderBy: { createdAt: "desc" }
       })
 
-      if (existingOrder) {
-        return NextResponse.json({
-          clientSecret: paymentIntent.client_secret,
-          orderId: existingOrder.id,
-          token: existingOrder.accessToken
-        })
+      if (existing) {
+        if (existing.paymentStatus !== "PENDING" || !existing.stockReduced ||
+            existing.customerEmail !== checkoutInput.customerEmail.toLowerCase() ||
+            existing.userId !== (currentUser?.role === "CUSTOMER" ? currentUser.id : null)) {
+          throw new Error("This checkout is no longer ready. Refresh checkout and try again.")
+        }
+        return existing
       }
-    }
 
-    const order = await prisma.$transaction(async (tx) => {
+      const checkout = await calculateCheckout(checkoutInput, tx)
+      const items = [...checkout.orderItems].sort((a, b) => a.product.id.localeCompare(b.product.id))
+
+      for (const { product, quantity } of items) {
+        const reserved = await tx.product.updateMany({
+          where: { id: product.id, isActive: true, stock: { gte: quantity } },
+          data: { stock: { decrement: quantity } }
+        })
+        if (!reserved.count) {
+          throw new Error(`${product.name} is no longer available in the requested quantity.`)
+        }
+      }
+
       const customer = await tx.customer.upsert({
         where: { email: checkoutInput.customerEmail.toLowerCase() },
         update: { name: checkoutInput.customerName },
@@ -72,6 +87,7 @@ export async function POST(request: Request) {
           customerPhone: checkout.customerPhone,
           status: "CANCELLED",
           paymentStatus: "PENDING",
+          stockReduced: true,
           fulfillmentMethod: checkoutInput.fulfillmentMethod,
           deliveryAddress:
             checkoutInput.fulfillmentMethod === "DELIVERY"
@@ -110,13 +126,13 @@ export async function POST(request: Request) {
     })
 
     const updatedPaymentIntent = await stripe.paymentIntents.update(paymentIntentId, {
-      amount: checkout.totalCents,
+      amount: order.totalCents,
       description: `Grocery order ${order.id}`,
       metadata: {
         checkoutStatus: "order_submitted",
         orderId: order.id
       }
-    })
+    }, { idempotencyKey: `checkout-order-${order.id}` })
 
     return NextResponse.json({
       clientSecret: updatedPaymentIntent.client_secret,

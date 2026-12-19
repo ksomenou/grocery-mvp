@@ -73,7 +73,7 @@ export function assertStripeConfigured() {
   }
 }
 
-export async function calculateCheckout(data: CheckoutInput) {
+export async function calculateCheckout(data: CheckoutInput, db: Pick<Prisma.TransactionClient, "product" | "discountCode"> = prisma) {
   if (data.fulfillmentMethod === "DELIVERY" && !data.deliveryAddress?.trim()) {
     throw new Error("Delivery address is required for delivery orders.")
   }
@@ -100,7 +100,7 @@ export async function calculateCheckout(data: CheckoutInput) {
   }
 
   const ids = Array.from(itemTotals.keys())
-  const products = await prisma.product.findMany({ where: { id: { in: ids }, isActive: true } })
+  const products = await db.product.findMany({ where: { id: { in: ids }, isActive: true } })
   const productMap = new Map(products.map((product) => [product.id, product]))
 
   const orderItems = Array.from(itemTotals.entries()).map(([id, quantity]) => {
@@ -136,7 +136,7 @@ export async function calculateCheckout(data: CheckoutInput) {
   )
   const discountCode = data.discountCode ? normalizeDiscountCode(data.discountCode) : ""
   const discount = discountCode
-    ? await prisma.discountCode.findUnique({
+    ? await db.discountCode.findUnique({
         where: { code: discountCode },
         include: { product: true }
       })

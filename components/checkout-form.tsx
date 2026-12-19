@@ -85,7 +85,7 @@ export function CheckoutForm({
   const [discountLoading, setDiscountLoading] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [acceptedTerms, setAcceptedTerms] = useState(false)
-  const [paymentIntent, setPaymentIntent] = useState<{ clientSecret: string; fingerprint: string; paymentIntentId: string } | null>(null)
+  const [paymentIntent, setPaymentIntent] = useState<{ fingerprint: string; paymentIntentId: string } | null>(null)
   const [summaryCollapsed, setSummaryCollapsed] = useState(false)
   const paymentRequestInFlightRef = useRef("")
   const summaryAutoCollapsedRef = useRef(false)
@@ -222,8 +222,7 @@ export function CheckoutForm({
               colorPrimary: "#15803D",
               fontFamily: "inherit"
             }
-          },
-          clientSecret: activePaymentIntent.clientSecret
+          }
         }
       : null,
     [activePaymentIntent]
@@ -381,14 +380,13 @@ export function CheckoutForm({
         return
       }
 
-      if (!data.clientSecret || !data.paymentIntentId) {
+      if (!data.paymentIntentId) {
         setError("Checkout could not start the secure payment form.")
         setLoading(false)
         return
       }
 
       setPaymentIntent({
-        clientSecret: data.clientSecret,
         fingerprint,
         paymentIntentId: data.paymentIntentId
       })
@@ -728,11 +726,10 @@ export function CheckoutForm({
           <p className="form-note warning checkout-error-message">Some items are no longer available in the requested quantity.</p>
         ) : null}
         {activePaymentIntent && stripePromise && stripeOptions ? (
-          <Elements key={activePaymentIntent.clientSecret} options={stripeOptions} stripe={stripePromise}>
+          <Elements key={activePaymentIntent.paymentIntentId} options={stripeOptions} stripe={stripePromise}>
             <EmbeddedPaymentForm
               acceptedTerms={acceptedTerms}
               checkoutPayload={checkoutPayload}
-              clientSecret={activePaymentIntent.clientSecret}
               disabled={invalidItems.length > 0 || !checkoutDetailsAreValid}
               onError={setError}
               paymentIntentId={activePaymentIntent.paymentIntentId}
@@ -858,7 +855,6 @@ function EmbeddedPaymentForm({
   acceptedTerms,
   checkoutPayload,
   children,
-  clientSecret,
   disabled,
   onError,
   paymentIntentId
@@ -866,7 +862,6 @@ function EmbeddedPaymentForm({
   acceptedTerms: boolean
   checkoutPayload: Record<string, unknown>
   children: ReactNode
-  clientSecret: string
   disabled: boolean
   onError: (message: string) => void
   paymentIntentId: string
@@ -914,7 +909,7 @@ function EmbeddedPaymentForm({
       })
       submittedOrder = await response.json()
 
-      if (!response.ok || !submittedOrder.orderId || !submittedOrder.token) {
+      if (!response.ok || !submittedOrder.clientSecret || !submittedOrder.orderId || !submittedOrder.token) {
         throw new Error((submittedOrder as { error?: string }).error ?? "Could not submit your order.")
       }
     } catch (error) {
@@ -925,7 +920,7 @@ function EmbeddedPaymentForm({
 
     const confirmationUrl = `${window.location.origin}/order-confirmation?order=${encodeURIComponent(submittedOrder.orderId)}&token=${encodeURIComponent(submittedOrder.token)}`
     markCartForConfirmationClear()
-    const result = await stripe.confirmCardPayment(submittedOrder.clientSecret ?? clientSecret, {
+    const result = await stripe.confirmCardPayment(submittedOrder.clientSecret, {
       payment_method: {
         billing_details: {
           address: {
