@@ -161,7 +161,7 @@ export default async function HomePage() {
   const departmentItems = categoryChips.map((name) => {
     const category = categories.find((item) => normalizeCategory(item.name).includes(normalizeCategory(name)))
     return {
-      href: category ? `/category/${category.slug}` : `/products?q=${encodeURIComponent(name)}`,
+      href: name === "Meat" ? "/products?category=Meat" : category ? `/category/${category.slug}` : `/products?q=${encodeURIComponent(name)}`,
       icon: categoryIcons[name],
       name
     }
