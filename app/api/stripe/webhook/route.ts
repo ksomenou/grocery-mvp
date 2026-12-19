@@ -62,7 +62,7 @@ export async function POST(request: Request) {
 
     if (event.type === "payment_intent.payment_failed" || event.type === "payment_intent.canceled") {
       const paymentIntent = event.data.object as Stripe.PaymentIntent
-      await markOrderPaymentFailedByPaymentIntent(paymentIntent.id)
+      await markOrderPaymentFailedByPaymentIntent(paymentIntent.id, event.type === "payment_intent.canceled")
       logInfo("Processed failed or canceled payment intent webhook.", { stripePaymentIntentId: paymentIntent.id, eventType: event.type })
     }
 
