@@ -69,9 +69,8 @@ export function ProductCard({ badge, product }: ProductCardProps) {
           <div className="product-card-meta">
             <span className="rating-stars" aria-label={`${rating.toFixed(1)} star rating`}>{"★★★★★"}</span>
             <span>{rating.toFixed(1)}</span>
-            <span>{deliveryStatus.deliveryLabel}</span>
             <span>{deliveryStatus.pickupLabel}</span>
-            <span>In stock nearby</span>
+            {!isOut ? <span>In stock</span> : null}
           </div>
         </div>
         <div className="price-row">
