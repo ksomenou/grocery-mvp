@@ -11,7 +11,6 @@ type CategoryCarouselItem = {
 
 export function CategoryCarousel({ items }: { items: CategoryCarouselItem[] }) {
   const scrollerRef = useRef<HTMLDivElement>(null)
-  const [isPaused, setIsPaused] = useState(false)
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(false)
 
@@ -52,39 +51,8 @@ export function CategoryCarousel({ items }: { items: CategoryCarouselItem[] }) {
     }
   }, [])
 
-  useEffect(() => {
-    if (isPaused) {
-      return
-    }
-
-    const timer = window.setInterval(() => {
-      const scroller = scrollerRef.current
-      if (!scroller || scroller.scrollWidth <= scroller.clientWidth) {
-        return
-      }
-
-      if (scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 4) {
-        scroller.scrollTo({ left: 0, behavior: "smooth" })
-      } else {
-        scroller.scrollBy({ left: 120, behavior: "smooth" })
-      }
-    }, 3500)
-
-    return () => window.clearInterval(timer)
-  }, [isPaused])
-
   return (
-    <div
-      className={`category-carousel-shell ${canScrollLeft ? "has-left" : ""} ${canScrollRight ? "has-right" : ""}`}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
-          setIsPaused(false)
-        }
-      }}
-      onFocus={() => setIsPaused(true)}
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
-    >
+    <div className="category-carousel-shell">
       {canScrollLeft ? (
         <button
           aria-label="Scroll categories left"
