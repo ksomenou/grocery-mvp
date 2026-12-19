@@ -8,6 +8,7 @@ import { HomeHeroCarousel } from "@/components/home-hero-carousel"
 import { ProductCard } from "@/components/product-card"
 import { todaysBusinessHours } from "@/lib/business-hours"
 import { defaultCategoryNames } from "@/lib/default-categories"
+import { hasDiscount } from "@/lib/format"
 import { prisma } from "@/lib/prisma"
 import { storeName } from "@/lib/store"
 
@@ -73,7 +74,7 @@ const featuredShelves = [
 
 const getHomepageData = unstable_cache(
   async () => {
-    const [categories, activeProductCount, products, featuredHeroProducts] = await Promise.all([
+    const [categories, activeProductCount, products, featuredHeroProducts, discountCandidates] = await Promise.all([
       prisma.category.findMany({
         orderBy: { name: "asc" },
         select: { id: true, name: true, slug: true }
@@ -99,6 +100,16 @@ const getHomepageData = unstable_cache(
         orderBy: [{ featuredBanner: "desc" }, { featuredHome: "desc" }, { featuredPopular: "desc" }, { featuredFresh: "desc" }, { updatedAt: "desc" }],
         select: homepageProductSelect,
         take: featuredSlideLimit
+      }),
+      prisma.product.findMany({
+        where: {
+          isActive: true,
+          stock: { gt: 0 },
+          priceCents: { gt: 0 },
+          OR: [{ discountValue: { gt: 0 } }, { discountPercent: { gt: 0 } }]
+        },
+        orderBy: [{ priceCents: "asc" }, { id: "asc" }],
+        select: homepageProductSelect
       })
     ])
 
@@ -126,19 +137,25 @@ const getHomepageData = unstable_cache(
     const randomHeroProductOrder = new Map(randomHeroIds.map((product, index) => [product.id, index]))
     randomHeroProducts.sort((a, b) => (randomHeroProductOrder.get(a.id) ?? 0) - (randomHeroProductOrder.get(b.id) ?? 0))
 
-    return { activeProductCount, categories, heroPoolProducts: [...featuredHeroProducts, ...randomHeroProducts], products }
+    const weeklyDeals = discountCandidates
+      .filter(({ priceCents, discountType, discountValue, discountPercent }) =>
+        hasDiscount(priceCents, discountType, discountValue, discountPercent)
+      )
+      .slice(0, 8)
+
+    return { activeProductCount, categories, weeklyDeals, heroPoolProducts: [...featuredHeroProducts, ...randomHeroProducts], products }
   },
-  ["homepage-products-v4"],
+  ["homepage-products-v5"],
   { revalidate: 300, tags: ["homepage"] }
 )
 
 export default async function HomePage() {
-  const { categories, activeProductCount, heroPoolProducts, products } = await getHomepageData()
+  const { categories, activeProductCount, heroPoolProducts, products, weeklyDeals } = await getHomepageData()
   const fallbackProducts = products.slice(0, 8)
   const freshFeatured = products.filter((product) => product.stock > 0 && product.featuredFresh).slice(0, 8)
   const popularFeatured = products.filter((product) => product.featuredPopular).slice(0, 8)
   const homeFeatured = products.filter((product) => product.featuredHome).slice(0, 8)
-  const weeklyDeals = [...products].filter((product) => product.stock > 0).sort((a, b) => a.priceCents - b.priceCents).slice(0, 8)
+  const lowerPricedProducts = [...products].filter((product) => product.stock > 0).sort((a, b) => a.priceCents - b.priceCents).slice(0, 8)
   const popularNearYou = popularFeatured.length > 0 ? popularFeatured : fallbackProducts
   const freshToday = freshFeatured.length > 0 ? freshFeatured : fallbackProducts.filter((product) => product.stock > 0)
   const recommended = homeFeatured.length > 0 ? homeFeatured : fallbackProducts
@@ -172,7 +189,7 @@ export default async function HomePage() {
       return product.imageUrl !== "/images/placeholder.svg" && /fruit|produce|vegetable|yam|potato|banana|avocado/.test(haystack)
     })?.imageUrl ?? ""
   const pantryPromoImage =
-    [...weeklyDeals, ...recommended, ...fallbackProducts].find((product) => {
+    [...lowerPricedProducts, ...recommended, ...fallbackProducts].find((product) => {
       const haystack = normalizeCategory(`${product.name} ${product.category.name}`)
       return product.imageUrl !== "/images/placeholder.svg" && /pantry|rice|bean|drink|snack|cereal|water|pasta/.test(haystack)
     })?.imageUrl ?? ""
@@ -335,19 +352,21 @@ export default async function HomePage() {
         </section>
       ))}
 
-      <section className="shell section home-section">
-        <div className="section-head">
-          <div>
-            <h2>Deals</h2>
-            <p>Lower-priced finds for the week.</p>
+      {weeklyDeals.length > 0 ? (
+        <section className="shell section home-section">
+          <div className="section-head">
+            <div>
+              <h2>Deals</h2>
+              <p>Current discounts on in-stock groceries.</p>
+            </div>
           </div>
-        </div>
-        <div className={shelfClassName(weeklyDeals.length)}>
-          {weeklyDeals.map((product) => (
-            <ProductCard badge="Deal" key={product.id} product={product} />
-          ))}
-        </div>
-      </section>
+          <div className={shelfClassName(weeklyDeals.length)}>
+            {weeklyDeals.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section className="shell closing-promo-section">
         <div className="closing-promo-card">
