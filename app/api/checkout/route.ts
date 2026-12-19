@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 
 import { assertStripeConfigured, calculateCheckout, checkoutSchema, checkoutValidationMessage, isDatabaseError } from "@/lib/checkout"
 import { logError } from "@/lib/log"
+import { reconcileExpiredCheckoutReservations } from "@/lib/checkout-reservations"
 import { getStripe } from "@/lib/stripe"
 
 export async function POST(request: Request) {
@@ -19,6 +20,7 @@ export async function POST(request: Request) {
 
   try {
     assertStripeConfigured()
+    await reconcileExpiredCheckoutReservations()
     const checkout = await calculateCheckout(parsed.data)
 
     const paymentIntent = await getStripe().paymentIntents.create({
@@ -30,7 +32,6 @@ export async function POST(request: Request) {
     })
 
     return NextResponse.json({
-      clientSecret: paymentIntent.client_secret,
       paymentIntentId: paymentIntent.id
     })
   } catch (error) {
