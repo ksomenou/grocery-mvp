@@ -1071,34 +1071,6 @@ textarea {
   position: relative;
 }
 
-.category-carousel-shell::before,
-.category-carousel-shell::after {
-  content: "";
-  height: 100%;
-  opacity: 0;
-  pointer-events: none;
-  position: absolute;
-  top: 0;
-  transition: opacity 0.2s ease;
-  width: 48px;
-  z-index: 2;
-}
-
-.category-carousel-shell::before {
-  background: linear-gradient(90deg, rgba(248, 250, 248, 0.98), rgba(248, 250, 248, 0.72), rgba(248, 250, 248, 0));
-  left: 0;
-}
-
-.category-carousel-shell::after {
-  background: linear-gradient(270deg, rgba(248, 250, 248, 0.98), rgba(248, 250, 248, 0.72), rgba(248, 250, 248, 0));
-  right: 0;
-}
-
-.category-carousel-shell.has-left::before,
-.category-carousel-shell.has-right::after {
-  opacity: 1;
-}
-
 .category-arrow {
   align-items: center;
   background: white;
@@ -8469,4 +8441,12 @@ textarea {
     line-height: 1.18;
     white-space: normal;
   }
+}
+
+.promo-image-fallback {
+  display: grid;
+  font-size: clamp(2rem, 5vw, 4rem);
+  inset: 0;
+  place-items: center;
+  position: absolute;
 }
