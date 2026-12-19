@@ -60,11 +60,12 @@ function heroImageFit(product: HeroProduct): HeroImageFit {
 export function HomeHeroCarousel({ activeProductCount, products }: { activeProductCount: number; products: HeroProduct[] }) {
   const [active, setActive] = useState(0)
   const [imageFits, setImageFits] = useState<Record<string, HeroImageFit>>({})
-  const [isPaused, setIsPaused] = useState(false)
+  const [isPlaying, setIsPlaying] = useState(true)
+  const [isHovered, setIsHovered] = useState(false)
   const status = deliveryStatusForDate()
 
   useEffect(() => {
-    if (isPaused || products.length === 0) {
+    if (!isPlaying || isHovered || products.length < 2) {
       return
     }
 
@@ -73,7 +74,7 @@ export function HomeHeroCarousel({ activeProductCount, products }: { activeProdu
     }, 5000)
 
     return () => window.clearInterval(timer)
-  }, [isPaused, products.length])
+  }, [isPlaying, isHovered, products.length])
 
   function showPrevious() {
     setActive((current) => (current - 1 + products.length) % products.length)
@@ -101,30 +102,40 @@ export function HomeHeroCarousel({ activeProductCount, products }: { activeProdu
   }
 
   return (
-    <section
-      className="home-hero-carousel"
-      aria-label="Featured promotions"
-      onBlur={(event) => {
-        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
-          setIsPaused(false)
-        }
-      }}
-      onFocus={() => setIsPaused(true)}
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
-    >
-      <p className="store-status">Check delivery availability • {status.pickupLabel}</p>
-      <div className="home-hero-window">
+    <section className="home-hero-carousel" aria-label="Featured promotions">
+      <div className="hero-status-row">
+        <p className="store-status">Check delivery availability • {status.pickupLabel}</p>
+        {products.length > 1 ? (
+          <button
+            aria-label={isPlaying ? "Pause featured promotions" : "Play featured promotions"}
+            className="button secondary"
+            onClick={() => setIsPlaying((playing) => !playing)}
+            type="button"
+          >
+            {isPlaying ? "Pause" : "Play"}
+          </button>
+        ) : null}
+      </div>
+      <div
+        className="home-hero-window"
+        onFocus={() => setIsPlaying(false)}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+      >
         <div className="home-hero-track" style={{ transform: `translateX(-${active * 100}%)` }}>
           {products.map((product, index) => {
+            const isActive = index === active
             const isPriorityImage = index === 0 || lcpHeroImageSrcs.has(product.imageUrl)
             const imageFit = imageFits[product.id] ?? heroImageFit(product)
 
             return (
               <Link
-                className={`home-hero-slide ${index === active ? "active" : ""}`}
+                aria-hidden={isActive ? undefined : true}
+                className={`home-hero-slide ${isActive ? "active" : ""}`}
                 href={`/products/${product.slug}`}
+                inert={!isActive}
                 key={product.id}
+                tabIndex={isActive ? undefined : -1}
               >
                 <div className="hero-copy-block">
                   <span>{titleCase(product.category.name)}</span>
@@ -164,7 +175,7 @@ export function HomeHeroCarousel({ activeProductCount, products }: { activeProdu
           {">"}
         </button>
       </div>
-      <div className="hero-dots" aria-label="Promotion controls">
+      <div className="hero-dots" aria-label="Promotion controls" onFocus={() => setIsPlaying(false)}>
         {products.map((item, index) => (
           <button
             aria-label={`Show promotion ${index + 1}`}
