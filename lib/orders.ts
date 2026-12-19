@@ -132,11 +132,13 @@ async function markOrderPaidAndReduceStockWithReference(
       return { finalizedNow: false, order, stockEventItems: [] }
     }
 
+    const hadReservation = reference.type === "payment_intent" && order.paymentStatus === PaymentStatus.PENDING && order.stockReduced
+
     const claim = await tx.order.updateMany({
       where: {
         id: order.id,
-        stockReduced: false,
-        paymentStatus: { not: PaymentStatus.REFUNDED },
+        stockReduced: hadReservation,
+        paymentStatus: hadReservation ? PaymentStatus.PENDING : { not: PaymentStatus.REFUNDED },
         status: { not: "REFUNDED" }
       },
       data: {
@@ -171,7 +173,7 @@ async function markOrderPaidAndReduceStockWithReference(
       })
     }
 
-    for (const item of order.items) {
+    for (const item of hadReservation ? [] : [...order.items].sort((a, b) => a.productId.localeCompare(b.productId))) {
       const updated = await tx.product.updateMany({
         where: {
           id: item.productId,
@@ -295,36 +297,43 @@ export async function markOrderPaymentFailedBySession(stripeSessionId: string) {
   })
 }
 
-export async function markOrderPaymentFailedByPaymentIntent(stripePaymentIntentId: string) {
-  const order = await prisma.order.findFirst({
-    where: {
-      stripePaymentIntentId,
-      paymentStatus: PaymentStatus.PENDING
+export async function markOrderPaymentFailedByPaymentIntent(stripePaymentIntentId: string, canceled = false) {
+  const order = await prisma.$transaction(async (tx) => {
+    const pending = await tx.order.findFirst({
+      where: { stripePaymentIntentId, paymentStatus: PaymentStatus.PENDING },
+      include: { items: { orderBy: { productId: "asc" } } }
+    })
+
+    // A declined card can be retried on the same intent. Release only after Stripe cancels it.
+    if (!pending || (pending.stockReduced && !canceled)) {
+      return null
     }
+
+    const claimed = await tx.order.updateMany({
+      where: { id: pending.id, paymentStatus: PaymentStatus.PENDING, stockReduced: pending.stockReduced },
+      data: { paymentStatus: PaymentStatus.FAILED, status: "CANCELLED", stockReduced: false }
+    })
+    if (!claimed.count) {
+      return null
+    }
+
+    for (const item of pending.stockReduced ? pending.items : []) {
+      await tx.product.update({
+        where: { id: item.productId },
+        data: { stock: { increment: item.quantity } }
+      })
+    }
+
+    return pending
   })
 
-  if (!order) {
-    return
+  if (order) {
+    await createOperationalEvent({
+      type: "payment_failed",
+      message: `Payment failed for order ${order.id}`,
+      metadata: { orderId: order.id, stripePaymentIntentId }
+    })
   }
-
-  await prisma.order.update({
-    where: { id: order.id },
-    data: {
-      paymentStatus: PaymentStatus.FAILED
-    }
-  })
-  await prisma.$executeRaw`
-    UPDATE "Order"
-    SET
-      "status" = 'CANCELLED'::"OrderStatus",
-      "updatedAt" = NOW()
-    WHERE "id" = ${order.id}
-  `
-  await createOperationalEvent({
-    type: "payment_failed",
-    message: `Payment failed for order ${order.id}`,
-    metadata: { orderId: order.id, stripePaymentIntentId }
-  })
 }
 
 export async function markOrderRefundedBySession(stripeSessionId: string) {
