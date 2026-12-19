@@ -26,7 +26,7 @@ type HeroProduct = {
 }
 
 function heroDescription(product: HeroProduct) {
-  return `${titleCase(product.category.name)} pick ready for delivery or pickup today. A ${storeName} favorite for your next grocery run.`
+  return `${titleCase(product.category.name)} pick for your next grocery order. A ${storeName} favorite.`
 }
 
 type HeroImageFit = "cover" | "contain" | "wide"
@@ -113,7 +113,7 @@ export function HomeHeroCarousel({ activeProductCount, products }: { activeProdu
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >
-      <p className="store-status">{status.deliveryLabel} • {status.pickupLabel}</p>
+      <p className="store-status">Check delivery availability • {status.pickupLabel}</p>
       <div className="home-hero-window">
         <div className="home-hero-track" style={{ transform: `translateX(-${active * 100}%)` }}>
           {products.map((product, index) => {
