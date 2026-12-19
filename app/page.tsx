@@ -14,7 +14,7 @@ import { storeName } from "@/lib/store"
 export const revalidate = 300
 
 const categoryChips = defaultCategoryNames
-const featuredSlideLimit = 6
+const featuredSlideLimit = 50
 
 const homepageProductSelect = {
   id: true,
