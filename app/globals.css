@@ -1516,6 +1516,19 @@ textarea {
   object-position: center;
 }
 
+.hero-status-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.hero-status-row button {
+  min-height: 36px;
+  padding: 6px 14px;
+}
+
 .store-status {
   color: var(--green-dark);
   font-size: 0.86rem;
