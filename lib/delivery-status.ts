@@ -24,14 +24,13 @@ export function deliveryStatusForDate(date = new Date()): DeliveryStatus {
 
 export function deliveryAvailabilityMessage(zipCode: string) {
   const normalized = zipCode.trim()
-  const { deliveryLabel } = deliveryStatusForDate()
 
   if (!normalized) {
-    return "Enter ZIP for local delivery"
+    return "Check delivery availability"
   }
 
   if (/^\d{5}$/.test(normalized)) {
-    return deliveryLabel === "Delivery today" ? "Delivery available today" : "Delivery available tomorrow"
+    return "Delivery availability unconfirmed"
   }
 
   return "Enter a valid 5-digit ZIP"
