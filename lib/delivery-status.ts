@@ -1,20 +1,12 @@
+import { isStoreOpen } from "@/lib/business-hours"
+
 type DeliveryStatus = {
   deliveryLabel: string
   pickupLabel: string
 }
 
-function storeHoursForDate(date: Date) {
-  const isSunday = date.getDay() === 0
-  return {
-    closeHour: 21,
-    openHour: isSunday ? 12 : 10
-  }
-}
-
 export function deliveryStatusForDate(date = new Date()): DeliveryStatus {
-  const { closeHour, openHour } = storeHoursForDate(date)
-  const hour = date.getHours() + date.getMinutes() / 60
-  const isOpen = hour >= openHour && hour < closeHour
+  const isOpen = isStoreOpen(date)
 
   return {
     deliveryLabel: isOpen ? "Delivery today" : "Delivery tomorrow",
